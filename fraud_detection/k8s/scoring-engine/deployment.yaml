@@ -1,0 +1,127 @@
+---
+# ── Scoring Engine Deployment ────────────────────────────────────────────────
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: scoring-engine
+  namespace: fraud-detection
+  labels:
+    app: scoring-engine
+    version: v1
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: scoring-engine
+  template:
+    metadata:
+      labels:
+        app: scoring-engine
+      annotations:
+        # Vault Agent sidecar — injects DATABASE_URL + API keys as env vars
+        vault.hashicorp.com/agent-inject: "true"
+        vault.hashicorp.com/role: "scoring-engine"
+        vault.hashicorp.com/agent-inject-secret-db: "fraud/data/database"
+        vault.hashicorp.com/agent-inject-template-db: |
+          {{- with secret "fraud/data/database" -}}
+          export DATABASE_URL="{{ .Data.data.url }}"
+          export SCORING_ADMIN_SECRET="{{ .Data.data.admin_secret }}"
+          {{- end }}
+    spec:
+      terminationGracePeriodSeconds: 60 # Allow Kafka offset pre-commit on shutdown
+      containers:
+        - name: scoring-engine
+          image: aegis/scoring-engine:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 9002 # Prometheus metrics
+            - containerPort: 8080 # Admin API
+          envFrom:
+            - configMapRef:
+                name: fraud-detection-config
+          env:
+            - name: SCORING_BATCH_WORKERS
+              value: "4"
+            - name: SCORING_MAX_BATCH_SIZE
+              value: "64"
+          resources:
+            requests:
+              cpu: "500m"
+              memory: "512Mi"
+            limits:
+              cpu: "2000m"
+              memory: "2Gi"
+          # Startup probe: ONNX model load takes up to 60s
+          startupProbe:
+            httpGet:
+              path: /admin/health
+              port: 8080
+            failureThreshold: 12
+            periodSeconds: 5
+          # Readiness: only accept traffic when fully ready
+          readinessProbe:
+            httpGet:
+              path: /admin/health
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            failureThreshold: 3
+          # Liveness: restart if stuck
+          livenessProbe:
+            httpGet:
+              path: /admin/health
+              port: 8080
+            initialDelaySeconds: 30
+            periodSeconds: 15
+            failureThreshold: 3
+          lifecycle:
+            preStop:
+              exec:
+                # Allow in-flight batches to complete and offsets to commit
+                command: ["/bin/sh", "-c", "sleep 10"]
+
+---
+# ── HPA — CPU + Kafka Consumer Lag ──────────────────────────────────────────
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: scoring-engine-hpa
+  namespace: fraud-detection
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: scoring-engine
+  minReplicas: 2
+  maxReplicas: 12
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 65
+    - type: External
+      external:
+        metric:
+          name: kafka_consumer_lag
+          selector:
+            matchLabels:
+              topic: transactions.enriched
+              group: scoring-engine
+        target:
+          type: AverageValue
+          averageValue: "5000" # Scale up when lag > 5000 msgs per replica
+
+---
+# ── PodDisruptionBudget — max 1 pod down during rolling updates ──────────────
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: scoring-engine-pdb
+  namespace: fraud-detection
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app: scoring-engine

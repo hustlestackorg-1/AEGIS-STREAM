@@ -1,0 +1,86 @@
+---
+# Prometheus alerting rules for AEGIS model drift and risk monitoring
+groups:
+  - name: aegis_drift_alerts
+    interval: 60s
+    rules:
+      # PSI Drift — significant score distribution shift
+      - alert: ModelDriftPSIHigh
+        expr: drift_psi_current > 0.25
+        for: 5m
+        labels:
+          severity: critical
+          team: ml-platform
+        annotations:
+          summary: "AEGIS model PSI drift detected"
+          description: |
+            PSI={{ $value | printf "%.4f" }} exceeds threshold 0.25.
+            Score distribution has shifted significantly from training baseline.
+            Consider running scripts/drift_check.py or triggering rollback.
+
+      # Score mean drift — 3σ from baseline
+      - alert: ScoreMeanDrift
+        expr: abs(drift_score_mean - (-0.02)) > 0.15
+        for: 10m
+        labels:
+          severity: warning
+          team: ml-platform
+        annotations:
+          summary: "Anomaly score mean has drifted"
+          description: 'Current mean={{ $value | printf "%.4f" }}. Expected ≈ -0.02.'
+
+      # False positive rate spike
+      - alert: FalsePositiveRateSpike
+        expr: drift_false_positive_rate > 0.15
+        for: 5m
+        labels:
+          severity: critical
+          team: fraud-ops
+        annotations:
+          summary: "Fraud model FPR spike detected"
+          description: 'FPR={{ $value | printf "%.3f" }} — investigators are being overloaded.'
+
+      # Rollback events
+      - alert: AutoRollbackTriggered
+        expr: increase(drift_rollback_total[10m]) > 0
+        labels:
+          severity: warning
+          team: ml-platform
+        annotations:
+          summary: "AEGIS auto-rollback was triggered"
+          description: "A model version was automatically rolled back due to drift. Review drift_check.py logs."
+
+  - name: aegis_sla_alerts
+    interval: 30s
+    rules:
+      # p99 latency SLA breach
+      - alert: ScoringLatencyP99Breach
+        expr: histogram_quantile(0.99, rate(scoring_e2e_duration_ms_bucket[5m])) > 150
+        for: 2m
+        labels:
+          severity: critical
+          team: sre
+        annotations:
+          summary: "Scoring p99 latency exceeds 150ms SLA"
+          description: 'p99={{ $value | printf "%.0f" }}ms (SLA=150ms). Scale scoring-engine replicas.'
+
+      # Kafka consumer lag
+      - alert: KafkaConsumerLagHigh
+        expr: kafka_consumer_lag > 100000
+        for: 3m
+        labels:
+          severity: warning
+          team: sre
+        annotations:
+          summary: "Kafka consumer lag is high"
+          description: "Lag={{ $value }} on enriched topic. Pipeline may be falling behind on transaction volume."
+
+      # Decision log failures
+      - alert: DecisionLogFailures
+        expr: increase(scoring_decision_log_errors_total[5m]) > 5
+        labels:
+          severity: warning
+          team: ml-platform
+        annotations:
+          summary: "Decision log append failures detected"
+          description: "Audit trail has gaps. Investigate scoring service and Postgres connectivity."

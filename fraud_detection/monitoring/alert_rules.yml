@@ -1,0 +1,74 @@
+groups:
+  - name: fraud_detection_sla
+    interval: 30s
+    rules:
+      # ── p99 latency SLA breach ─────────────────────────────────────────────
+      - alert: ScoringLatencyP99Breach
+        expr: |
+          histogram_quantile(0.99,
+            rate(scoring_inference_duration_seconds_bucket[2m])
+          ) > 0.15
+        for: 1m
+        labels:
+          severity: critical
+          team: fraud-platform
+        annotations:
+          summary: "Scoring engine p99 latency breached 150ms SLA"
+          description: >
+            The 99th percentile scoring inference latency is
+            {{ $value | humanizeDuration }} — above the 150ms SLA.
+            Immediate action: scale scoring-engine replicas.
+
+      # ── Kafka consumer lag spike ─────────────────────────────────────────
+      - alert: ScoringConsumerLagHigh
+        expr: kafka_consumer_lag_sum{group="scoring-engine"} > 5000
+        for: 2m
+        labels:
+          severity: warning
+          team: fraud-platform
+        annotations:
+          summary: "Scoring consumer lag exceeds 5,000 messages"
+          description: >
+            Scoring engine is falling behind. Current lag: {{ $value }}.
+            Consider adding Kafka partitions and scaling scoring pods.
+
+      # ── Ingestion error rate ──────────────────────────────────────────────
+      - alert: IngestionErrorRateHigh
+        expr: |
+          rate(ingestion_transactions_total{status="error"}[1m])
+          / rate(ingestion_transactions_total[1m]) > 0.01
+        for: 1m
+        labels:
+          severity: warning
+          team: fraud-platform
+        annotations:
+          summary: "Ingestion error rate exceeds 1%"
+          description: "{{ $value | humanizePercentage }} of ingestion requests are failing."
+
+      # ── Feature degradation (Redis failure proxy) ────────────────────────
+      - alert: FeatureDegradationActive
+        expr: |
+          rate(feature_engine_processed_total{status="error"}[1m]) > 10
+        for: 30s
+        labels:
+          severity: critical
+          team: fraud-platform
+        annotations:
+          summary: "Feature engine Redis connectivity degraded"
+          description: >
+            Feature engine is processing {{ $value }} errors/sec.
+            Transactions may be scored with degraded features.
+
+      # ── Fraud alert rate spike ──────────────────────────────────────────
+      - alert: FraudAlertRateSpike
+        expr: |
+          rate(scoring_fraud_alerts_total[5m]) > 50
+        for: 2m
+        labels:
+          severity: warning
+          team: fraud-platform
+        annotations:
+          summary: "Fraud alert rate is unusually high"
+          description: >
+            {{ $value }} fraud alerts per second over the last 5 minutes.
+            May indicate a model issue or actual fraud wave.

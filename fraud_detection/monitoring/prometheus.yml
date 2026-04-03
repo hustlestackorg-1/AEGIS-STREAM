@@ -1,0 +1,41 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  - "alert_rules.yml"
+
+scrape_configs:
+  - job_name: "transaction-ingestion"
+    static_configs:
+      - targets: ["transaction-ingestion:9000"]
+    metrics_path: /metrics
+
+  - job_name: "feature-engine"
+    static_configs:
+      - targets: ["feature-engine:9001"]
+    metrics_path: /metrics
+
+  - job_name: "scoring-engine"
+    static_configs:
+      - targets: ["scoring-engine:9002"]
+    metrics_path: /metrics
+
+  - job_name: "alert-api"
+    static_configs:
+      - targets: ["alert-api:9003"]
+    metrics_path: /metrics
+
+  - job_name: "kafka"
+    static_configs:
+      - targets: ["kafka:7071"]
+    metrics_path: /metrics
+    honor_labels: true
+
+  - job_name: "redis"
+    static_configs:
+      - targets: ["redis:9121"]
+
+  - job_name: "postgres"
+    static_configs:
+      - targets: ["postgres:9187"]

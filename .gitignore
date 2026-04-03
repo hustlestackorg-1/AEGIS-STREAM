@@ -1,0 +1,15 @@
+node_modules/
+.next/
+dist/
+build/
+.env
+.env.*
+!.env.example
+.vscode/
+.idea/
+*.log
+coverage/
+__pycache__/
+venv/
+.venv/
+env/

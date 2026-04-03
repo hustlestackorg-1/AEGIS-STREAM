@@ -1,0 +1,40 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg: #0a0f1e;
+  --surface: #111827;
+  --card: #1a2235;
+  --border: #1e2d45;
+  --accent: #3b82f6;
+}
+
+body {
+  background-color: var(--bg);
+  color: #e5e7eb;
+  font-family: 'Inter', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Scrollbar styling */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: var(--surface); }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: #2d4060; }
+
+/* Custom utility classes */
+.card {
+  @apply bg-aegis-card border border-aegis-border rounded-xl p-5;
+}
+
+.badge-low     { @apply bg-emerald-900/60 text-emerald-300 border border-emerald-700/50; }
+.badge-medium  { @apply bg-amber-900/60 text-amber-300 border border-amber-700/50; }
+.badge-high    { @apply bg-red-900/60 text-red-300 border border-red-700/50; }
+.badge-severe  { @apply bg-purple-900/60 text-purple-300 border border-purple-700/50; }
+.badge-critical { @apply bg-red-950/80 text-red-200 border border-red-600; }
+
+.glow-blue { box-shadow: 0 0 20px rgba(59, 130, 246, 0.15); }
+.glow-red  { box-shadow: 0 0 20px rgba(239, 68, 68, 0.15); }

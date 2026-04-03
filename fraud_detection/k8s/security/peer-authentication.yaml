@@ -1,0 +1,62 @@
+---
+# ── Istio PeerAuthentication — enforce mTLS STRICT across the namespace ──────
+# All inter-service traffic must use mutual TLS. Plaintext is rejected.
+apiVersion: security.istio.io/v1beta1
+kind: PeerAuthentication
+metadata:
+  name: fraud-detection-mtls
+  namespace: fraud-detection
+spec:
+  mtls:
+    mode: STRICT
+
+---
+# ── DestinationRules — require TLS for each internal service ─────────────────
+apiVersion: networking.istio.io/v1beta1
+kind: DestinationRule
+metadata:
+  name: scoring-engine-dr
+  namespace: fraud-detection
+spec:
+  host: scoring-engine.fraud-detection.svc.cluster.local
+  trafficPolicy:
+    tls:
+      mode: ISTIO_MUTUAL
+
+---
+apiVersion: networking.istio.io/v1beta1
+kind: DestinationRule
+metadata:
+  name: feature-engine-dr
+  namespace: fraud-detection
+spec:
+  host: feature-engine.fraud-detection.svc.cluster.local
+  trafficPolicy:
+    tls:
+      mode: ISTIO_MUTUAL
+
+---
+apiVersion: networking.istio.io/v1beta1
+kind: DestinationRule
+metadata:
+  name: alert-api-dr
+  namespace: fraud-detection
+spec:
+  host: alert-api.fraud-detection.svc.cluster.local
+  trafficPolicy:
+    tls:
+      mode: ISTIO_MUTUAL
+
+---
+# ── AuthorizationPolicy — only allow intra-namespace traffic ─────────────────
+apiVersion: security.istio.io/v1beta1
+kind: AuthorizationPolicy
+metadata:
+  name: fraud-detection-authz
+  namespace: fraud-detection
+spec:
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            namespaces: ["fraud-detection", "istio-system", "monitoring"]
